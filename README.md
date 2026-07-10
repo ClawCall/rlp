@@ -1,39 +1,75 @@
-# RLP — Robinhood Lending Protocol
+<div align="center">
 
-A Telegram bot (sibling to Strix) for **collateralized ETH loans on Robinhood Chain (4663)**.
-Users lock a whitelisted RH token as collateral and borrow ETH against it.
+# Robinhood Lending Protocol (RLP)
 
-## Concept
-- On `/start`, each user gets an auto-created **Robinhood Chain (EVM) wallet** — address + private key shown once (same UX as Strix).
-- **Borrow:** user deposits a whitelisted RH token as collateral → the protocol values it in ETH → lends up to **60% LTV** in RH-ETH from the protocol treasury. Collateral is held in a protocol custody wallet.
-  - e.g. deposit 1 ETH-worth of $CASHCAT → borrow up to **0.6 ETH**.
-- **Liquidation:** reference is the collateral token's **market cap at loan open** (`open_mcap`). The position is liquidated (borrower **forfeits all collateral** to the treasury — protocol keeps everything) when **either**:
-  - live mcap falls to **35% below** open (`live_mcap ≤ 0.65 × open_mcap`), **or**
-  - the **fixed term** (`LOAN_TERM_DAYS`) elapses without repayment.
-- **Repay:** any time before liquidation, borrower repays **principal × 1.05** (5% fee) in ETH → collateral is returned to their wallet.
+**Borrow ETH against your Robinhood Chain tokens — without selling.**
 
-## Parameters (configurable via env)
-| Param | Default | Meaning |
-|-------|---------|---------|
-| `LTV_PCT` | 60 | max loan as % of collateral value |
-| `LIQUIDATION_DROP_PCT` | 35 | liquidate when mcap drops this % below open |
-| `REPAY_FEE_PCT` | 5 | flat fee added to principal at repayment |
-| `LOAN_TERM_DAYS` | 30 | fixed term; overdue ⇒ auto-liquidation |
-| whitelist | (operator-set) | tokens eligible as collateral (e.g. CASHCAT) |
+[![Web App](https://img.shields.io/badge/Web_App-Live-C6F135?style=for-the-badge)](https://robinhood-lendingprotocol.online/app)
+[![Telegram](https://img.shields.io/badge/Telegram_Bot-Live-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/RobinHoodLPBot)
+[![X](https://img.shields.io/badge/Follow-@rlprotocol-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/rlprotocol)
 
-Loans source: **operator treasury** (`RLP_TREASURY_PRIVATE_KEY`) — the protocol lends its own ETH and custodies collateral. On liquidation the borrower forfeits collateral; the protocol **auto-sells it to ETH** to recover funds.
+[**🌐 robinhood-lendingprotocol.online**](https://robinhood-lendingprotocol.online)
 
-## Risk monitor (auto-sell liquidations)
-A continuous background monitor (`MONITOR_TICK_SEC`, default 6s) batch-prices **every active loan's collateral + the entire whitelist** in one DexScreener call set, then for each loan:
-- **Liquidate** if live mcap ≤ `liq_mcap` (35% drop) **or** past the fixed-term deadline. The loan is atomically claimed (so a repay can't race it), then the exact collateral amount is **auto-sold to ETH** via Uniswap **V4** (Universal Router + Permit2, PoolKey resolved on-chain), **V3** (SwapRouter02 → `unwrapWETH9`), or **V2** (fee-on-transfer-safe) — routed by the deepest DexScreener pair. Sells run on a thread pool (`LIQ_WORKERS`) so one slow sell never blocks others.
-- **Early-warning DM** to the borrower once mcap drops `WARN_DROP_PCT` (default 25%), before the 35% liquidation line.
-- If liquidity is dead / no route resolves on any version, the loan is still liquidated and the collateral is held in the treasury, flagged `sell_failed` for manual recovery.
+</div>
 
-Transient states (`liquidating`/`repaying`) are reset to `active` on boot so a crash mid-operation self-heals. `recovered_eth` + `liquidation_tx` are recorded per liquidated loan.
+---
 
-## Stack
-Python 3.13 · python-telegram-bot · psycopg2 (Postgres) · web3 · Railway.
-`swap.py` ports Strix's Uniswap V2/V3/V4 sell engine (incl. the SwapRouter02 `address(2)` recipient fix, V4 Universal-Router + Permit2 flow with on-chain PoolKey resolution, and the `_tx0x` 0x-prefix fix for Blockscout).
+## What is RLP?
 
-## Status
-Built + verified read-only: compiles, connects to RH (4663), prices/values collateral, V3/V2 detection + quoting + tx construction all pass live. Not yet deployed — needs `TELEGRAM_TOKEN`, `DATABASE_URL`, `RLP_TREASURY_PRIVATE_KEY` (funded with ETH on RH), `COLLATERAL_WHITELIST`.
+RLP is a **collateralized lending protocol on Robinhood Chain** (chainId `4663`). Lock a whitelisted token as collateral and borrow **ETH** against it, then repay on a fixed term to reclaim it. Available as a **non-custodial web app** and a **Telegram bot**.
+
+- **Borrow** up to a set ETH cap against whitelisted collateral (over-collateralized, priced live).
+- **Repay** principal plus a flat fee within a fixed term to get your collateral back.
+- **Automated liquidation** if the collateral's market cap falls past a threshold or the term expires — the collateral is auto-sold to ETH to keep the protocol solvent.
+
+## Live
+
+| Surface | Link |
+|---|---|
+| Web app (dApp) | https://robinhood-lendingprotocol.online/app |
+| Telegram bot | https://t.me/RobinHoodLPBot |
+| Website | https://robinhood-lendingprotocol.online |
+
+## How it works
+
+**Borrow**
+1. Connect a wallet (web app) or open the bot (Telegram).
+2. Pick a whitelisted collateral token and choose how much ETH to borrow.
+3. Sign one transfer locking collateral (loan + buffer, priced live); the protocol sends you ETH.
+
+**Repay**
+1. Send back principal + fee in ETH before the deadline.
+2. The protocol verifies on-chain and returns your collateral automatically.
+
+**Liquidation**
+- A real-time engine reprices every open position and the whole whitelist continuously.
+- If a position's market cap drops past its liquidation level, or the fixed term lapses, the loan is liquidated and the collateral is **auto-sold to ETH across Uniswap V2 / V3 / V4** (routed to the deepest liquidity).
+
+## Repository
+
+```
+.
+├── main.py            # Telegram bot: wallets, borrow/repay, threaded risk monitor
+├── swap.py            # Uniswap V2 / V3 / V4 sell engine (liquidation auto-recovery)
+├── requirements.txt   # Bot deps (python-telegram-bot, web3, psycopg2, eth-account)
+├── Procfile / nixpacks.toml / railway.toml   # Bot deploy (Railway)
+└── website/           # Next.js app — marketing site + non-custodial dApp
+    ├── app/           # Pages + API routes (borrow/repay/quote/loans/stats/whitelist/rpc proxy)
+    ├── components/    # UI + dApp (viem, injected + WalletConnect)
+    └── lib/           # Chain config + server (viem clients, terms math, verification)
+```
+
+## Tech
+
+- **Bot:** Python, `python-telegram-bot`, `web3`, `eth-account`, PostgreSQL.
+- **dApp / site:** Next.js 14, TypeScript, Tailwind, **viem**, WalletConnect.
+- **Chain:** Robinhood Chain (Arbitrum-based L2, native ETH), Uniswap V2/V3/V4.
+- **Infra:** Railway (bot), Vercel (web).
+
+## Configuration
+
+All secrets are supplied via environment variables (see `.env.example` and `website/.env.example`). Nothing sensitive is committed. Key parameters (LTV, liquidation threshold, repay fee, loan term, per-loan cap, collateral whitelist) are all env-configurable.
+
+## Disclaimer
+
+Experimental software. Loans are custodied by an operator treasury; on liquidation, collateral is forfeited and sold. Not affiliated with Robinhood Markets, Inc. Do your own research and never risk more than you can afford to lose.
