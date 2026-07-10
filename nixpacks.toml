@@ -1,0 +1,11 @@
+[phases.setup]
+nixPkgs = ["python313", "gcc", "postgresql.lib"]
+
+[phases.install]
+cmds = [
+  "python -m venv --copies /opt/venv",
+  "/opt/venv/bin/pip install --retries 10 --timeout 120 -r requirements.txt",
+]
+
+[start]
+cmd = "/opt/venv/bin/python main.py"

@@ -1,0 +1,25 @@
+# ── Secrets (never commit) ──
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ── Python (bot) ──
+.venv/
+__pycache__/
+*.pyc
+
+# ── Node / Next.js (website) ──
+node_modules/
+website/node_modules/
+website/.next/
+website/out/
+website/.vercel/
+website/*.tsbuildinfo
+website/next-env.d.ts
+
+# ── Tooling / deploy state ──
+.vercel/
+.railway/
+.DS_Store

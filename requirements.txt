@@ -1,0 +1,6 @@
+python-telegram-bot==21.11.1
+psycopg2-binary==2.9.10
+web3==7.16.0
+eth-account==0.13.7
+requests==2.31.0
+python-dotenv==1.0.1

@@ -1,0 +1,187 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Dark theme (default) ── */
+:root {
+  --c-bg: 10 12 15;
+  --c-surface: 17 20 25;
+  --c-surface-2: 22 26 32;
+  --c-surface-3: 28 34 42;
+  --c-line: 35 42 51;
+  --c-txt: 232 235 239;
+  --c-txt-muted: 149 160 173;
+  --c-txt-faint: 92 102 114;
+  --c-mint: 204 255 0;
+  --c-mint-deep: 180 230 0;
+  --c-mint-ink: 20 24 10;
+  --c-accent: 204 255 0; /* accent text = lime on dark */
+
+  --panel-from: 22 26 32;
+  --panel-to: 17 20 25;
+  --panel-alpha: 0.9;
+  --grid-rgb: 255 255 255;
+  --grid-alpha: 0.028;
+  --line-hover: 60 69 81;
+  color-scheme: dark;
+}
+
+/* ── Light theme ── */
+:root[data-theme="light"] {
+  --c-bg: 255 255 255;
+  --c-surface: 255 255 255;
+  --c-surface-2: 247 247 244;
+  --c-surface-3: 240 240 236;
+  --c-line: 226 226 219;
+  --c-txt: 12 12 12;
+  --c-txt-muted: 82 86 92;
+  --c-txt-faint: 132 134 140;
+  --c-mint: 204 255 0;
+  --c-mint-deep: 180 230 0;
+  --c-mint-ink: 20 24 10;
+  --c-accent: 92 112 0; /* accent text = deep olive-lime, readable on white */
+
+  --panel-from: 255 255 255;
+  --panel-to: 255 255 255;
+  --panel-alpha: 1;
+  --grid-rgb: 10 10 10;
+  --grid-alpha: 0.045;
+  --line-hover: 200 200 190;
+  color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: rgb(var(--c-bg));
+  color: rgb(var(--c-txt));
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+.aurora {
+  background:
+    radial-gradient(50% 40% at 78% 0%, rgb(var(--c-mint) / 0.1) 0%, rgb(var(--c-mint) / 0) 60%),
+    radial-gradient(40% 30% at 10% 6%, rgb(var(--c-mint) / 0.05) 0%, rgb(var(--c-mint) / 0) 70%);
+}
+
+.grid-fine {
+  background-image:
+    linear-gradient(rgb(var(--grid-rgb) / var(--grid-alpha)) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--grid-rgb) / var(--grid-alpha)) 1px, transparent 1px);
+  background-size: 52px 52px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 30%, transparent 80%);
+}
+
+.panel {
+  background: linear-gradient(
+    180deg,
+    rgb(var(--panel-from) / var(--panel-alpha)) 0%,
+    rgb(var(--panel-to) / var(--panel-alpha)) 100%
+  );
+  border: 1px solid rgb(var(--c-line));
+}
+.panel-hover {
+  transition: border-color 0.3s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease;
+}
+.panel-hover:hover {
+  border-color: rgb(var(--c-mint) / 0.5);
+  transform: translateY(-2px);
+  box-shadow: 0 20px 50px -30px rgb(var(--c-mint) / 0.3);
+}
+
+.btn-accent {
+  background: rgb(var(--c-mint));
+  color: rgb(var(--c-mint-ink));
+  transition: filter 0.2s ease, transform 0.15s ease, box-shadow 0.3s ease;
+}
+.btn-accent:hover {
+  filter: brightness(1.05);
+  transform: translateY(-1px);
+  box-shadow: 0 12px 34px -12px rgb(var(--c-mint) / 0.6);
+}
+
+.btn-ghost {
+  border: 1px solid rgb(var(--c-line));
+  color: rgb(var(--c-txt));
+  transition: border-color 0.25s ease, background 0.25s ease;
+}
+.btn-ghost:hover {
+  border-color: rgb(var(--line-hover));
+  background: rgb(var(--c-txt) / 0.03);
+}
+
+.eyebrow {
+  font-family: var(--font-mono);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: rgb(var(--c-accent));
+}
+
+.hairline {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgb(var(--c-line)) 20%, rgb(var(--c-line)) 80%, transparent);
+}
+
+.mint-glow {
+  box-shadow: 0 0 0 1px rgb(var(--c-mint) / 0.2), 0 24px 70px -30px rgb(var(--c-mint) / 0.35);
+}
+
+::selection {
+  background: rgb(var(--c-mint) / 0.45);
+  color: #14180a;
+}
+
+/* ── dApp swap card ── */
+.io-box {
+  background: rgb(var(--c-surface-2) / 0.55);
+  border: 1px solid rgb(var(--c-line));
+  transition: border-color 0.2s ease;
+}
+.io-box:focus-within {
+  border-color: rgb(var(--c-mint) / 0.45);
+}
+.dashed {
+  border-top: 1px dashed rgb(var(--c-line));
+}
+.notch {
+  background: rgb(var(--c-bg));
+  border: 1px solid rgb(var(--c-line));
+}
+.swap-card {
+  position: relative;
+  border-radius: 1.5rem;
+  border: 1px solid rgb(var(--c-line));
+  background:
+    radial-gradient(120% 80% at 50% -10%, rgb(var(--c-mint) / 0.06), transparent 60%),
+    linear-gradient(180deg, rgb(var(--c-surface) / 0.85), rgb(var(--c-bg) / 0.6));
+  box-shadow: 0 30px 80px -50px rgb(var(--c-mint) / 0.3);
+}
+.step-line {
+  background: linear-gradient(180deg, rgb(var(--c-mint) / 0.5), rgb(var(--c-mint) / 0));
+}
+.cta-shine {
+  position: relative;
+  overflow: hidden;
+}
+.cta-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.35) 50%, transparent 70%);
+  transform: translateX(-120%);
+  transition: transform 0.6s ease;
+}
+.cta-shine:hover::after {
+  transform: translateX(120%);
+}
