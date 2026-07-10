@@ -85,6 +85,13 @@ LIQ_WORKERS        = int(_num("LIQ_WORKERS", 4))     # concurrent liquidation se
 AUTO_SELL          = os.environ.get("AUTO_SELL", "1") != "0"  # sell collateral on liquidation
 LIQ_SLIPPAGE_PCT   = _num("LIQ_SLIPPAGE_PCT", 20)    # slippage tolerance for forced sells
 WARN_DROP_PCT      = _num("WARN_DROP_PCT", 25)       # DM borrower when mcap nears liq
+# A liquidation trigger must persist this many consecutive monitor ticks before
+# firing — a poor-man's TWAP that defeats flash-crash / single-block oracle
+# manipulation (a momentary spot crash won't survive N ticks).
+LIQ_CONFIRM_TICKS  = int(_num("LIQ_CONFIRM_TICKS", 3))
+# On borrow, re-price at execution; reject if the collateral now supports a loan
+# more than this % below the quoted loan (stale-price / manipulation guard).
+BORROW_REPRICE_TOL_PCT = _num("BORROW_REPRICE_TOL_PCT", 1)
 
 ERC20_ABI = [
     {"inputs": [{"name": "a", "type": "address"}], "name": "balanceOf",
@@ -998,6 +1005,28 @@ async def _execute_borrow(update, context, query, user: dict, token: str) -> Non
             "Please try again later.\n\n<b>Your token was not touched.</b>",
             InlineKeyboardMarkup([[_btn("⬅️ Back", "borrow")]])); return
 
+    # 0b. RE-PRICE at execution. Terms were quoted at confirm time; a token's
+    #     price can move (or be manipulated) before the user taps Confirm. Never
+    #     disburse more ETH than the CURRENT collateral value supports.
+    price_now, mcap_now, _sym = await asyncio.to_thread(_dex_price_mcap, token)
+    ethusd_now = await asyncio.to_thread(eth_usd)
+    if not price_now or not ethusd_now:
+        context.user_data.pop("borrow", None)
+        await _edit(query, "⚠️ Couldn't re-check the price just now. Please reopen Borrow.",
+                    InlineKeyboardMarkup([[_btn("🏦 Borrow", "borrow")]])); return
+    coll_value_now = (int(b["raw"]) / (10 ** b["dec"])) * price_now / ethusd_now
+    max_loan_now = coll_value_now / (1 + COLLATERAL_BUFFER_PCT / 100.0)
+    if b["loan"] > max_loan_now * (1 + BORROW_REPRICE_TOL_PCT / 100.0):
+        context.user_data.pop("borrow", None)
+        await _edit(query,
+            "⚠️ <b>Price moved while you were confirming.</b>\n\n"
+            "Your quote is stale. Reopen Borrow for fresh terms.\n\n"
+            "<b>Your token was not touched.</b>",
+            InlineKeyboardMarkup([[_btn("🏦 Borrow", "borrow")]])); return
+    # Record the loan against the fresh valuation.
+    b["value_eth"] = coll_value_now
+    b["mcap"] = mcap_now
+
     await _edit(query, "⏳ <b>Locking collateral…</b>",
                 InlineKeyboardMarkup([[_btn("⬅️ Back", "back")]]))
 
@@ -1281,6 +1310,10 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 # ---------------------------------------------------------------------------
 # Risk monitor — continuous, batched pricing, threaded auto-sell liquidation
 # ---------------------------------------------------------------------------
+# Consecutive-tick breach counter per loan id (anti flash-crash liquidation).
+_breach_streak: dict[int, int] = {}
+
+
 def recover_stuck_loans() -> int:
     """On boot, return transient-state loans (a crash mid-repay/mid-liquidation)
     back to active so they get re-evaluated cleanly."""
@@ -1369,10 +1402,24 @@ async def _monitor_tick(app, loop, executor) -> None:
             mcap = info.get("mcap")
             overdue = ln["deadline"] is not None and now > ln["deadline"]
             breached = bool(mcap and ln["liq_mcap"] and mcap <= float(ln["liq_mcap"]))
-            if overdue or breached:
-                reason = "mcap_drop" if breached else "term_expired"
+
+            reason = None
+            if overdue:
+                reason = "term_expired"          # deadline never manipulatable → fire now
+            elif breached:
+                # Require the mcap breach to PERSIST across ticks before firing.
+                # A flash-crash / single-block manipulation won't survive N ticks.
+                streak = _breach_streak.get(ln["id"], 0) + 1
+                _breach_streak[ln["id"]] = streak
+                if streak >= LIQ_CONFIRM_TICKS:
+                    reason = "mcap_drop"
+            else:
+                _breach_streak.pop(ln["id"], None)  # price recovered — reset the streak
+
+            if reason:
                 claimed = await asyncio.to_thread(claim_loan, ln["id"], "liquidating")
                 if claimed:  # atomic — we own it now, dispatch the sell off-thread
+                    _breach_streak.pop(ln["id"], None)
                     liq_futures.append(loop.run_in_executor(
                         executor, _liquidate_worker, claimed, reason, mcap))
                 continue
@@ -1457,7 +1504,10 @@ def main() -> None:
             except (asyncio.CancelledError, Exception):
                 pass
 
+    # concurrent_updates(False): process one update at a time so borrow/repay
+    # handlers can never interleave (defeats TOCTOU double-borrow races).
     app = (Application.builder().token(TELEGRAM_TOKEN)
+           .concurrent_updates(False)
            .post_init(_post_init).post_shutdown(_post_shutdown).build())
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("howitworks", howitworks))
